@@ -36,7 +36,11 @@
 #include <media/v4l2-subdev.h>
 #include "ov5645-af.h"
 
-#define AD_DEV_DBG dev_info
+static bool debug_aec_agc;
+module_param(debug_aec_agc, bool, 0644);
+MODULE_PARM_DESC(debug_aec_agc, "Enable AEC/AGC register dump");
+
+#define AD_DEV_DBG dev_dbg
 
 #define OV5645_SENSOR_ID 0x5645
 
@@ -2384,6 +2388,7 @@ static int ov5645_s_power(struct v4l2_subdev *sd, int on)
 			else {
 				ov5645_write_reg(ov5645, 0x3103, 0x11);
 				ov5645_write_reg(ov5645, 0x3008, 0x82);
+				usleep_range(20000, 22000);
 			}
 
 #if OV7695_USE_GLOBAL_INIT_SETTINGS
@@ -2534,6 +2539,34 @@ static int ov5645_set_ctrl_white_balance(struct ov5645 *sensor, int awb)
 	return ret;
 }
 
+static void ov5645_dump_aec_agc(struct ov5645 *sensor)
+{
+	static const u16 regs[] = {
+		0x3500, 0x3501, 0x3502,
+		0x3503,
+		0x350a, 0x350b,
+		0x56a1,
+	};
+
+	u8 val;
+	int i;
+	int ret;
+
+	if (!debug_aec_agc)
+		return;
+
+	for (i = 0; i < ARRAY_SIZE(regs); i++) {
+		ret = ov5645_read_reg(sensor, regs[i], &val);
+
+		if (ret) {
+			dev_err(sensor->dev, "%s: OV5645: Failed to read 0x%04x: %d\n", __func__, regs[i], ret);
+		}
+		else {
+			dev_info(sensor->dev, "%s: OV5645: 0x%04x = 0x%02x\n", __func__,  regs[i], val);
+		}
+	}
+}
+
 static int ov5645_set_ctrl_exposure(struct ov5645 *sensor,
 				    enum v4l2_exposure_auto_type auto_exposure)
 {
@@ -2574,7 +2607,7 @@ static int ov5645_set_ctrl_gain(struct ov5645 *sensor, bool auto_gain)
 	struct ov5645_ctrls *ctrls = &sensor->ctrls;
 	int ret = 0;
 
-	AD_DEV_DBG(sensor->dev, "%s: Enter", __func__);
+	AD_DEV_DBG(sensor->dev, "%s: Enter. auto_gain: %d; ctrls->auto_gain->is_new: %d;\n", __func__, auto_gain, ctrls->auto_gain->is_new);
 
 	if (ctrls->auto_gain->is_new) {
 		ret = ov5645_set_autogain(sensor, auto_gain);
@@ -2582,10 +2615,15 @@ static int ov5645_set_ctrl_gain(struct ov5645 *sensor, bool auto_gain)
 			return ret;
 	}
 
-	if (!auto_gain && ctrls->gain->is_new)
+	if (!auto_gain && ctrls->gain->is_new) {
 		ret = ov5645_set_gain(sensor, ctrls->gain->val);
+		if (ret)
+			return ret;
+	}
 
-	return ret;
+	ov5645_dump_aec_agc(sensor);
+
+	return 0;
 }
 
 static int ov5645_g_volatile_ctrl(struct v4l2_ctrl *ctrl)

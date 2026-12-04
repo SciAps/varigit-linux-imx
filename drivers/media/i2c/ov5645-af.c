@@ -282,6 +282,7 @@ bool ov5645_af_check_sensor_id(struct i2c_client *sensor_i2c_client, uint16_t se
 	if (rv == false && init) {
 		write_cmos_sensor(sensor_i2c_client, 0x3103, 0x11);
 		write_cmos_sensor(sensor_i2c_client, 0x3008, 0x82);
+		mdelay(20);
 	}
 
 	return rv;

@@ -140,9 +140,9 @@ static const struct reg_value ov7695_global_init_setting[] = {
 #endif
 
 static struct reg_value ov7695_setting_vga[] = {
-	{0x0103, 0x01,},
-	{0x3620, 0x2f,},
-	{0x3623, 0x12,},
+    //{0x0103, 0x01,}
+    {0x3620, 0x2f,},
+    {0x3623, 0x12,},
     {0x3718, 0x88,},
     {0x3703, 0x80,},
     {0x3712, 0x40,},
@@ -177,9 +177,11 @@ static struct reg_value ov7695_setting_vga[] = {
     {0x530e, 0xde,},
     {0x530f, 0xef,},
     {0x5310, 0x16,},
-    {0x520a, 0xf4,},
-    {0x520b, 0xf4,},
-    {0x520c, 0xf4,},
+    /* AWB convergence tuning */
+    {0x5201, 0xd0,}, // Default 0x50, fast_step: 1 -> 3
+    {0x520a, 0xf4,}, // Original red gain limit
+    {0x520b, 0xf4,}, // Original green gain limit
+    {0x520c, 0xf4,}, // Original blue gain limit
     {0x5504, 0x08,},
     {0x5505, 0x48,},
     {0x5506, 0x07,},
@@ -197,7 +199,7 @@ static struct reg_value ov7695_setting_vga[] = {
     {0x3002, 0x09,},
     {0x3024, 0x00,},
     {0x3503, 0x00,},
-	{0x4300, 0x30,}, // Setting output format: YUYV : 0x3f(default) or 0x32; YVYU : 0x33; VYUY : 0x31; UYVY : 0x30;
+    {0x4300, 0x30,}, // Setting output format: YUYV : 0x3f(default) or 0x32; YVYU : 0x33; VYUY : 0x31; UYVY : 0x30;
 };
 
 static const s64 link_freq[] = {
@@ -343,6 +345,16 @@ static int ov7695_s_power(struct v4l2_subdev *sd, int on)
 			ret = ov7695_set_power_on(ov7695);
 			if (ret < 0)
 				goto exit;
+
+			/* Reset the sensor and allow it to stabilize. */
+			ret = ov7695_write_reg(ov7695, 0x0103, 0x01);
+			if (ret < 0) {
+				dev_err(ov7695->dev, "failed to reset sensor: %d\n", ret);
+				ov7695_set_power_off(ov7695);
+				goto exit;
+			}
+			usleep_range(20000, 22000);
+
 #if OV7695_USE_GLOBAL_INIT_SETTINGS
 			ret = ov7695_set_register_array(ov7695,
 					ov7695_global_init_setting,

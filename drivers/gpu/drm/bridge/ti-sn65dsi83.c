@@ -695,9 +695,19 @@ static int sn65dsi83_probe(struct i2c_client *client,
 			!regmap_read(ctx->regmap, REG_RC_PLL_EN, &pll_en) &&
 			(pll_en & REG_RC_PLL_EN_PLL_EN)) {
 
-			ctx->bootloader_enabled = true;
+			unsigned int irq_stat;
 
-			dev_info(dev, "display already enabled by bootloader\n");
+			ret = regmap_read(ctx->regmap, REG_IRQ_STAT, &irq_stat);
+			if (ret) {
+				dev_err(dev, "failed to read bootloader link status: %d\n", ret);
+			}
+			else if (irq_stat) {
+				dev_warn(dev, "bootloader link error 0x%02x, reinitializing\n", irq_stat);
+			}
+			else {
+				ctx->bootloader_enabled = true;
+				dev_info(dev, "display already enabled by bootloader\n");
+			}
 		}
 
 		if (!ctx->bootloader_enabled) {
